@@ -277,10 +277,12 @@ class ReleaseTests(unittest.TestCase):
         old = "20261126T000001000000Z"
         public = self.setup_release(old, "")
         release.point("current", old)
-        rules = ["RULE-SET,ordinary,🛡️ 默认代理", "RULE-SET,closed,DIRECT", "MATCH,fallback"]
+        rules = ["RULE-SET,ordinary,🛡️ 默认代理", "RULE-SET,closed,DIRECT",
+                 "RULE-SET,lower,🎬 媒体", "MATCH,fallback"]
         before = {"rule-providers": {
             "ordinary": release.read_provider(b"payload: ['DOMAIN,ordinary.example']"),
             "closed": release.read_provider(b"payload: ['DOMAIN,closed.example']"),
+            "lower": release.read_provider(b"payload: ['DOMAIN,lower.example']"),
         }, "rules": rules}
         rule_files = public / "rules/mihomo"
         rule_files.mkdir(parents=True)
@@ -297,8 +299,11 @@ class ReleaseTests(unittest.TestCase):
         (release.STATE / "household-rules.yaml").write_text(yaml.safe_dump(rules[:1]))
         config = {"config": {"rules": release.desired_rules(policy, new)}}
         def fetch(url):
-            return (b"payload: ['DOMAIN,ordinary.example','DOMAIN,added.example']" if "ordinary.yaml" in url
-                    else b"payload: ['DOMAIN,closed.example','DOMAIN,unknown.example']")
+            if "ordinary.yaml" in url:
+                return b"payload: ['DOMAIN,ordinary.example','DOMAIN,added.example']"
+            if "closed.yaml" in url:
+                return b"payload: ['DOMAIN,closed.example','DOMAIN,unknown.example']"
+            return b"payload: ['DOMAIN,lower.example','DOMAIN,unknown.example']"
         def geo(definitions, target, *args):
             for file in public.glob("*.dat"):
                 shutil.copyfile(file, target / file.name)
@@ -315,12 +320,13 @@ class ReleaseTests(unittest.TestCase):
             report = {}
             new_id = release.stage(self.settings(policy, rules[:1]), report)
         result = release.RELEASES / new_id
-        self.assertEqual(set(report["retained_providers"]), {"closed"})
-        self.assertTrue(report["reviewed_out"])
+        self.assertEqual(set(report["retained_providers"]), {"closed", "lower"})
+        self.assertEqual({change["candidate_provider"] for change in report["reviewed_out"]}, {"closed", "lower"})
         self.assertEqual((result / "public/rules/mihomo/closed.yaml").read_bytes(),
                          (rule_files / "closed.yaml").read_bytes())
         manifest = json.loads((result / "manifest.json").read_bytes())
         self.assertIn("a" * 40, manifest["rule_inputs"]["closed"]["sources"][0]["url"])
+        self.assertIn("a" * 40, manifest["rule_inputs"]["lower"]["sources"][0]["url"])
         self.assertIn("b" * 40, manifest["rule_inputs"]["ordinary"]["sources"][0]["url"])
 
     def test_native_config_operations_cover_add_remove_and_reorder(self):

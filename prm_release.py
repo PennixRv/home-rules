@@ -718,14 +718,17 @@ def build_release(settings, report, release, reviewed=None):
         with country as reader:
             changes = rule_changes.compare(old, bundle, automatic=automatic, country=reader)
             report["rule_changes"] = changes
-            if reviewed is None and any(row["status"] in {"review", "conditional"} for row in changes):
-                blocked = review_providers(changes, old, bundle)
-                report["reviewed_out"] = changes
+            # Holding a higher-priority provider can reveal a changed rule below it.
+            while reviewed is None and (unapproved := [
+                row for row in changes if row["status"] in {"review", "conditional"}
+            ]):
+                blocked = review_providers(unapproved, old, bundle)
+                if not blocked - held:
+                    raise ReviewRequired("Cannot eliminate unapproved routing changes by retaining providers")
+                report.setdefault("reviewed_out", []).extend(unapproved)
                 held = keep_previous(held | blocked)
                 changes = rule_changes.compare(old, bundle, automatic=automatic, country=reader)
         report["rule_changes"] = changes
-        if reviewed is None and any(change["status"] in {"review", "conditional"} for change in changes):
-            raise ReviewRequired("Rule differences require review; see state/last-check.json")
     verify_release.check_core(release, public, providers, rules, probes, converged=True,
                               additional=allowed_probes(changes, "candidate"))
     if prior is not None:
