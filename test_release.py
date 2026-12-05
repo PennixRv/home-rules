@@ -2,6 +2,7 @@ import json
 import shutil
 import tempfile
 import unittest
+from copy import deepcopy
 from datetime import datetime, timezone
 from http.client import IncompleteRead
 from pathlib import Path
@@ -81,6 +82,38 @@ class ScheduleTests(unittest.TestCase):
 
 
 class RuleChangeTests(unittest.TestCase):
+    def test_optional_apple_role_keeps_automation_and_review_boundaries(self):
+        roles = ROLES | {"apple": "Apple"}
+        automatic = {"roles": roles, "proxy": ["apple"], "proxy_removals": True,
+                     "services": {"apple-tv": ["tv.example"]}}
+        refs = {"apple": "Apple", "apple-tv": "Apple", "domestic-ip": "DIRECT"}
+        configuration.validate_automation(automatic, refs)
+        for bad in ("DIRECT", "REJECT", "REJECT-DROP", "PASS", "COMPATIBLE", "GLOBAL",
+                    ROLES["proxy"], ROLES["media"]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                configuration.validate_automation(automatic | {"roles": ROLES | {"apple": bad}}, refs)
+        old = bundle(apple=["DOMAIN,old.example"], **{"apple-tv": ["DOMAIN,keep.tv.example"]})
+        old["rules"] = ["RULE-SET,apple,Apple", "RULE-SET,apple-tv,Apple", "MATCH,fallback"]
+        new = deepcopy(old)
+        new["rule-providers"]["apple"]["payload"] = ["DOMAIN,new.example"]
+        new["rule-providers"]["apple-tv"]["payload"] += ["DOMAIN,new.tv.example", "DOMAIN,foreign.example"]
+        statuses = {sample: row["status"] for row in rule_changes.compare(old, new, automatic=automatic)
+                    for sample in row["samples"]}
+        self.assertEqual(statuses, {"old.example": "allowed", "new.example": "allowed",
+                                    "new.tv.example": "allowed", "foreign.example": "review"})
+        moved = deepcopy(old)
+        moved["rules"][0] = "RULE-SET,apple,Renamed"
+        self.assertTrue(any(row["status"] != "allowed"
+                            for row in rule_changes.compare(old, moved, automatic=automatic)))
+        probes = {"baseline": {}, "converged": {}, "geo": {}, "guards": {
+            "openai_suffixes": {"provider": "ai-example", "domains": ["ai.example"]},
+            "domestic_anchors": {"provider": "local-example", "domains": ["local.example"]},
+            "direct_ports": {"provider": "mixed-example"}}}
+        refs = {"ai-example": "Apple", "local-example": "DIRECT", "mixed-example": "DIRECT"}
+        with self.assertRaisesRegex(ValueError, "dedicated policy"):
+            configuration.validate_probes(probes, set(refs.values()), refs,
+                                          {"roles": roles, "proxy": [], "services": {}})
+
     def test_suffix_rule_does_not_cover_a_different_domain(self):
         prior = bundle(domestic=["DOMAIN-SUFFIX,example.org"])
         candidate = bundle(domestic=["DOMAIN,example.org"])

@@ -126,6 +126,8 @@ def compare(prior_bundle, candidate_bundle, automatic_additions=(), *, automatic
     samples = defaultdict(list)
     automatic = automatic or {}
     roles = automatic.get("roles", {})
+    proxy_targets = {roles[role] for role in ("proxy", "apple") if role in roles}
+    service_targets = {roles[role] for role in ("media", "games", "apple") if role in roles}
     proxy = set(automatic.get("proxy", ()))
     services = automatic.get("services", {})
     deferred = [interval(item) for item in automatic.get("deferred_direct", ())]
@@ -139,9 +141,9 @@ def compare(prior_bundle, candidate_bundle, automatic_additions=(), *, automatic
     def permitted(kind, condition, old, new):
         if old == prior.fallback:
             if kind == "domain" and candidate.exact.get(condition) == new:
-                if new.target == roles.get("proxy") and new.provider in proxy:
+                if new.target in proxy_targets and new.provider in proxy:
                     return True
-                if new.target in {roles.get("media"), roles.get("games")} and new.provider in services:
+                if new.target in service_targets and new.provider in services:
                     return any(root in services[new.provider] for root in domain_suffixes(condition))
             if (
                 kind in {"ipv4", "ipv6"} and new.provider == roles.get("domestic_ip") and new.target == "DIRECT"
@@ -153,7 +155,7 @@ def compare(prior_bundle, candidate_bundle, automatic_additions=(), *, automatic
                     return mainland(country, condition)
         if (
             automatic.get("proxy_removals") and kind == "domain" and new == candidate.fallback
-            and old.target == roles.get("proxy") and prior.exact.get(condition) == old
+            and old.target in proxy_targets and prior.exact.get(condition) == old
         ):
             return removed.get(old.provider) == {f"DOMAIN,{condition}"}
         return False

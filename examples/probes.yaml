@@ -4,6 +4,8 @@ baseline:
 
 converged:
   local.example: [RuleSet(local-example), DIRECT]
+  apple.example: [RuleSet(apple-example), Apple]
+  tv.apple.example: [RuleSet(apple-tv-example), Apple]
 
 guards:
   openai_suffixes: {provider: ai-example, domains: [ai.example]}

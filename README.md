@@ -20,7 +20,9 @@ docker compose exec publisher python3 -m prm_release publish
 
 示例部署在上海时间 `05:30` 到 `23:30` 每三小时检查一次。通过 `PUBLISH_TIMEZONE` 配置 IANA 时区，通过 `PUBLISH_CHECK_TIMES` 配置逗号分隔的 `HH:MM` 时段，更新 Compose 中的发布器后生效。恢复时只补最近到期且未执行的时段。重复的夏令时本地时段仅执行一次，跳过不存在的时段。`PUBLISH_SCHEDULE_ENABLED=0` 可暂停调度，手动 `publish` 仍可运行。输入和现役批次未变时跳过重复编译，每天至少做一次完整公网回读。临时网络错误在现役可确认且 PRM 空闲时重试一次。`state/last-scheduled.json` 保留最近定时结果，`state/last-check.json` 记录最近操作。首次需要 `linux/amd64` 的 Mihomo 时，发布器从官方发行版下载并核验已固定的摘要，然后在 NAS 发布状态中缓存。
 
-日常发布先尝试全部输入。只有能定位到已知集合或旧版可验证的同来源 Geo 输入时，才在重新校验后发布包含这些旧产物的统一批次。私有清单 `rule_inputs` 记录每个实际发布集合的来源，报告同时保留待审差异和保留的输入。`automatic_updates.roles` 将 `proxy`、`media`、`games` 映射到策略组名，将 `domestic_ip` 映射到直连集合名。`automatic_updates` 还可声明 `proxy` 集合、`proxy_removals`、`services` 专用域根、`domestic_ip` 和 `deferred_direct` 区间。默认只接受可证明等价的变化。`domestic_ip` 仅允许经上一有效 `Country.mmdb` 整段核对为 `CN` 且由兜底进入直连的新增区间。
+日常发布先尝试全部输入。只有能定位到已知集合或旧版可验证的同来源 Geo 输入时，才在重新校验后发布包含这些旧产物的统一批次。私有清单 `rule_inputs` 记录每个实际发布集合的来源，报告同时保留待审差异和保留的输入。`automatic_updates.roles` 将 `proxy`、`media`、`games` 映射到策略组名，将 `domestic_ip` 映射到直连集合名；可选 `apple` 声明独立且非内置的 Apple 策略组，省略时原行为不变。`automatic_updates` 还可声明 `proxy` 集合、`proxy_removals`、`services` 专用域根、`domestic_ip` 和 `deferred_direct` 区间。默认只接受可证明等价的变化。`domestic_ip` 仅允许经上一有效 `Country.mmdb` 整段核对为 `CN` 且由兜底进入直连的新增区间。
+
+声明 `apple` 后，`proxy` 中的 Apple 集合仍可按普通代理增补规则自动维护，`services` 可将 Apple TV 集合限制在已声明域根内；原单精确域删除保护、竞争 IP 审查和专用 AI 保护继续生效。首次改目标或调整规则顺序仍须受审，不能靠新增角色跳过。示例使用合成域名；家庭镜像直连等实际例外通过私有输入及完整受审批次交付。
 
 修改 `geo_sources` 中的来源定义后，运行 `check-config` 和 `stage`。核对候选报告及清单的来源、许可、版本与验证结果。反代如果配置了固定来源或许可响应头，协调其维护方在切换时更新并回读，再完成 `promote <batch>` 的公开验收。`publish` 发现未切换的新来源会报告待审并继续提供现役批次。批准切换后，同来源的新提交或新月份自动跟进。配置换源和独立的规则审阅分别生成候选。晋升时配置或现役批次已变化，需重新构建。回退至仍可用的旧来源时，同步恢复与该批次配套的私有配置。
 

@@ -212,18 +212,23 @@ def route_layout(sets, providers, path):
 def validate_automation(automatic, refs):
     path = "automatic_updates"
     mapping(automatic, path, ("roles",), ("proxy", "proxy_removals", "services", "domestic_ip", "deferred_direct"))
-    roles = mapping(automatic["roles"], f"{path}.roles", ("proxy", "media", "games", "domestic_ip"))
-    groups = [text(roles[role], f"{path}.roles.{role}") for role in ("proxy", "media", "games")]
-    require(len(set(groups)) == 3 and not (set(groups) & {"DIRECT", "REJECT", "REJECT-DROP", "PASS"}),
-            f"{path}.roles", "proxy, media and games need distinct proxy group names")
+    roles = mapping(automatic["roles"], f"{path}.roles", ("proxy", "media", "games", "domestic_ip"), ("apple",))
+    groups = [text(roles[role], f"{path}.roles.{role}") for role in ("proxy", "media", "games", "apple")
+              if role in roles]
+    require(len(set(groups)) == len(groups) and not (set(groups) & {"DIRECT", "REJECT", "REJECT-DROP", "PASS"}),
+            f"{path}.roles", "proxy roles need distinct non-builtin group names")
+    require(roles.get("apple") not in {"COMPATIBLE", "GLOBAL"},
+            f"{path}.roles.apple", "expected a non-builtin group name")
+    proxy_targets = {roles["proxy"], *([roles["apple"]] if "apple" in roles else [])}
     domestic = text(roles["domestic_ip"], f"{path}.roles.domestic_ip")
     require(refs.get(domestic) == "DIRECT", f"{path}.roles.domestic_ip", "expected a provider routed to DIRECT")
     for name in sequence(automatic.get("proxy", []), f"{path}.proxy", nonempty=False):
-        require(refs.get(text(name, f"{path}.proxy")) == groups[0], f"{path}.proxy", f"unexpected route for {name}")
+        require(refs.get(text(name, f"{path}.proxy")) in proxy_targets,
+                f"{path}.proxy", f"unexpected route for {name}")
     services = automatic.get("services", {})
     require(isinstance(services, dict), f"{path}.services", "expected a mapping")
     for name, roots in services.items():
-        require(refs.get(name) in groups[1:], f"{path}.services.{name}", "provider must route to media or games")
+        require(refs.get(name) in groups[1:], f"{path}.services.{name}", "provider must route to a service role")
         for root in sequence(roots, f"{path}.services.{name}"):
             text(root, f"{path}.services.{name}", DOMAIN)
     for key in ("proxy_removals", "domestic_ip"):
@@ -248,7 +253,8 @@ def validate_probes(probes, targets, refs, automatic):
             "guards.provider", "expected distinct declared providers")
     require(not (set(protected) & (set(automatic.get("proxy", [])) | set(automatic.get("services", {})))),
             "guards.provider", "protected providers cannot use automatic proxy or service allowances")
-    require(refs[protected[0]] not in {"DIRECT", *[automatic["roles"][role] for role in ("proxy", "media", "games")]},
+    require(refs[protected[0]] not in {"DIRECT", *[automatic["roles"][role]
+                for role in ("proxy", "media", "games", "apple") if role in automatic["roles"]]},
             "guards.openai_suffixes.provider", "provider must retain its dedicated policy")
     require(all(refs[name] == "DIRECT" for name in protected[1:]),
             "guards.provider", "domestic and mixed-direct guards must cover DIRECT providers")

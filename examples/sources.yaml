@@ -12,6 +12,10 @@ providers:
   domestic-ip-example:
     sources: [{content: 'IP-CIDR,192.0.2.0/24,no-resolve'}]
   ordinary-example: [example-rules, rules/ordinary.list, domain]
+  apple-example:
+    sources: [{content: 'DOMAIN-SUFFIX,apple.example'}]
+  apple-tv-example:
+    sources: [{content: 'DOMAIN,tv.apple.example'}]
 
 early_rules: []
 rules:
@@ -20,6 +24,8 @@ rules:
   - 'RULE-SET,mixed-example,DIRECT'
   - 'RULE-SET,domestic-ip-example,DIRECT,no-resolve'
   - 'RULE-SET,ordinary-example,Proxy'
+  - 'RULE-SET,apple-tv-example,Apple'
+  - 'RULE-SET,apple-example,Apple'
   - 'MATCH,Fallback'
 
 automatic_updates:
@@ -27,8 +33,11 @@ automatic_updates:
     proxy: Proxy
     media: Media
     games: Games
+    apple: Apple  # 可省略；未声明时保留原有三类代理角色行为。
     domestic_ip: domestic-ip-example
-  proxy: [ordinary-example]
+  proxy: [ordinary-example, apple-example]
+  services:
+    apple-tv-example: [tv.apple.example]
 
 geo_sources:
   GeoSite.dat: {method: github, repository: Loyalsoldier/v2ray-rules-dat, branch: release, path: geosite.dat, license: null}
